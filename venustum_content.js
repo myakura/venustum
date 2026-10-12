@@ -146,13 +146,20 @@ function clearHighlight() {
  * @param {DictionaryResponse | null} definition
  * @param {boolean} hasAnchor
  */
-function showPopup(word, sentence, definition, hasAnchor) {
+function showPopup(word, sentence, definition, hasAnchor, isLoading = false) {
 	hidePopup();
 	
 	popupElement = document.createElement('div');
 	popupElement.className = `${EXTENSION_ID}-popup${hasAnchor ? '' : '-fallback'}`;
 	popupElement.setAttribute('popover', 'auto');
-	popupElement.innerHTML = createPopupContent(word, sentence, definition);
+	popupElement.innerHTML = createPopupContent(word, sentence, definition, isLoading);
+	
+	popupElement.addEventListener('toggle', (event) => {
+		if (event.newState === 'closed') {
+			clearHighlight();
+			currentWord = null;
+		}
+	});
 	
 	document.body.appendChild(popupElement);
 	popupElement.showPopover();
@@ -165,13 +172,16 @@ function showPopup(word, sentence, definition, hasAnchor) {
  * @param {string} word
  * @param {string} sentence
  * @param {DictionaryResponse | null} definition
+ * @param {boolean} [isLoading=false]
  * @returns {string}
  */
-function createPopupContent(word, sentence, definition) {
+function createPopupContent(word, sentence, definition, isLoading = false) {
 	const escapedWord = escapeHtml(word);
 	const escapedSentence = escapeHtml(sentence);
 	
-	let definitionHtml = `<p class="${EXTENSION_ID}-popup-loading">Loading definition...</p>`;
+	let definitionHtml = isLoading
+		? `<p class="${EXTENSION_ID}-popup-loading">Loading definition...</p>`
+		: `<p class="${EXTENSION_ID}-popup-loading">No definition found.</p>`;
 	
 	if (definition) {
 		definitionHtml = definition.meanings.map(meaning => {
@@ -238,13 +248,6 @@ function addPopupEventListeners(popup, word, sentence, definition) {
 			popup.hidePopover();
 		});
 	}
-	
-	popup.addEventListener('toggle', (event) => {
-		if (event.newState === 'closed') {
-			clearHighlight();
-			currentWord = null;
-		}
-	});
 }
 
 /**
@@ -403,12 +406,12 @@ async function showSelectionPopup(info) {
 	
 	const hasAnchor = highlightRange(info.range.cloneRange());
 	
-	showPopup(info.text, sentence, null, hasAnchor);
+	showPopup(info.text, sentence, null, hasAnchor, true);
 	
 	const definition = await fetchDefinition(info.text.toLowerCase());
 	
-	if (popupElement) {
-		popupElement.innerHTML = createPopupContent(info.text, sentence, definition);
+	if (popupElement && currentWord === info.text) {
+		popupElement.innerHTML = createPopupContent(info.text, sentence, definition, false);
 		addPopupEventListeners(popupElement, info.text, sentence, definition);
 	}
 }

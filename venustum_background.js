@@ -207,6 +207,17 @@ async function clearAllEntries() {
  * @returns {boolean}
  */
 function handleMessage(message, sender, sendResponse) {
+	const handledActions = new Set([
+		'fetch-definition',
+		'save-entry',
+		'get-entries',
+		'delete-entry',
+		'clear-entries',
+	]);
+	if (!message || !handledActions.has(message.action)) {
+		return false;
+	}
+
 	(async () => {
 		try {
 			switch (message.action) {
@@ -239,9 +250,6 @@ function handleMessage(message, sender, sendResponse) {
 					sendResponse({ success });
 					break;
 				}
-				
-				default:
-					sendResponse({ error: 'Unknown action' });
 			}
 		} catch (error) {
 			console.error(`${EXTENSION_ID}: message handler error`, error);
@@ -255,12 +263,6 @@ function handleMessage(message, sender, sendResponse) {
 // ============================================================================
 // Action Button
 // ============================================================================
-
-const ICONS = {
-	disabled: 'icons/icon_lightgray.png',
-	enabledLight: 'icons/icon_black.png',
-	enabledDark: 'icons/icon_white.png',
-};
 
 /**
  * Updates the extension icon badge with entry count.
