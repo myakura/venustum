@@ -39,6 +39,7 @@ const clearBtn = document.getElementById('clear-btn');
  * @param {SavedEntry[]} entries
  */
 function renderEntries(entries) {
+	resetClearConfirmation();
 	if (entries.length === 0) {
 		entriesContainer.style.display = 'none';
 		emptyState.style.display = 'block';
@@ -147,14 +148,36 @@ async function openEntry(id) {
 	}
 }
 
+let clearConfirmTimeoutId = null;
+
 /**
- * Clears all entries.
+ * Resets the inline confirmation state on the Clear All button.
+ */
+function resetClearConfirmation() {
+	if (clearConfirmTimeoutId !== null) {
+		clearTimeout(clearConfirmTimeoutId);
+		clearConfirmTimeoutId = null;
+	}
+	delete clearBtn.dataset.confirming;
+	clearBtn.textContent = 'Clear All';
+}
+
+/**
+ * Clears all entries after a two-step inline confirmation.
+ * Although Firefox's popup `confirm()` freeze was fixed in Mozilla Bug 1796972
+ * (rendering a SubDialog inside the popup), an inline two-step button avoids
+ * clipping the SubDialog within the 360px popup width.
  */
 async function clearAll() {
-	if (!confirm('Delete all saved entries? This cannot be undone.')) {
+	if (clearBtn.dataset.confirming !== 'true') {
+		clearBtn.dataset.confirming = 'true';
+		clearBtn.textContent = 'Confirm Clear All';
+		clearConfirmTimeoutId = setTimeout(resetClearConfirmation, 3000);
 		return;
 	}
-	
+
+	resetClearConfirmation();
+
 	try {
 		await chrome.runtime.sendMessage({ action: 'clear-entries' });
 		await loadEntries();
