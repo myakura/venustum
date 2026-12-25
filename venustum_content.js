@@ -183,8 +183,11 @@ function createPopupContent(word, sentence, definition, lookupState = 'idle') {
 	const escapedSentence = escapeHtml(sentence);
 	
 	let definitionHtml = '';
+	const canLookup = normalizeLookupTerm(word) !== null;
 	if (lookupState === 'idle') {
-		definitionHtml = `<button class="${EXTENSION_ID}-lookup-btn" type="button">Look up definition</button>`;
+		definitionHtml = canLookup
+			? `<button class="${EXTENSION_ID}-lookup-btn" type="button">Look up definition</button>`
+			: `<p class="${EXTENSION_ID}-popup-loading">Definition lookup is available for short English terms.</p>`;
 	} else if (lookupState === 'loading') {
 		definitionHtml = `<p class="${EXTENSION_ID}-popup-loading">Loading definition...</p>`;
 	} else {
@@ -245,12 +248,15 @@ function addPopupEventListeners(popup, word, sentence, definition) {
 	const closeBtn = popup.querySelector(`.${EXTENSION_ID}-close-btn`);
 	
 	if (lookupBtn) {
-		lookupBtn.addEventListener('click', async () => {
+		lookupBtn.addEventListener('click', async (event) => {
+			if (!event.isTrusted) return;
 			if (popupElement !== popup || currentWord !== word) return;
+			const lookupTerm = normalizeLookupTerm(word);
+			if (!lookupTerm) return;
 			popup.innerHTML = createPopupContent(word, sentence, null, 'loading');
 			addPopupEventListeners(popup, word, sentence, null);
 			
-			const fetched = await fetchDefinition(word.toLowerCase());
+			const fetched = await fetchDefinition(lookupTerm.toLowerCase());
 			if (popupElement === popup && currentWord === word) {
 				popup.innerHTML = createPopupContent(word, sentence, fetched, 'loaded');
 				addPopupEventListeners(popup, word, sentence, fetched);
@@ -259,15 +265,17 @@ function addPopupEventListeners(popup, word, sentence, definition) {
 	}
 	
 	if (saveBtn) {
-		saveBtn.addEventListener('click', () => {
-			saveEntry(word, sentence, definition);
-			saveBtn.textContent = 'Saved!';
+		saveBtn.addEventListener('click', async (event) => {
+			if (!event.isTrusted) return;
 			saveBtn.disabled = true;
+			const saved = await saveEntry(word, sentence, definition);
+			saveBtn.textContent = saved ? 'Saved!' : 'Already saved';
 		});
 	}
 	
 	if (closeBtn) {
-		closeBtn.addEventListener('click', () => {
+		closeBtn.addEventListener('click', (event) => {
+			if (!event.isTrusted) return;
 			popup.hidePopover();
 		});
 	}
@@ -320,9 +328,12 @@ async function saveEntry(word, sentence, definition) {
 		
 		if (response?.success) {
 			console.log(`${EXTENSION_ID}: entry saved`, entry.id);
+			return true;
 		}
+		return false;
 	} catch (error) {
 		console.error(`${EXTENSION_ID}: failed to save entry`, error);
+		return false;
 	}
 }
 
@@ -374,6 +385,7 @@ function normalizeLookupTerm(rawText) {
 
 /**
  * Gets the selected text from a selection event.
+ * Any non-empty selection can be saved locally; external lookup is gated separately.
  * @param {Selection} selection
  * @returns {{text: string, range: Range} | null}
  */
@@ -381,7 +393,7 @@ function getSelectionInfo(selection) {
 	if (!selection || selection.rangeCount === 0) return null;
 	
 	const range = selection.getRangeAt(0);
-	const text = normalizeLookupTerm(range.toString());
+	const text = range.toString().trim();
 	
 	if (!text) return null;
 	

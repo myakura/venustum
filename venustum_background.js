@@ -166,13 +166,21 @@ async function saveEntry(entry) {
 	try {
 		const entries = await getEntries();
 		
-		// Check for duplicates
-		const exists = entries.some(e => 
+		// Check for duplicates; allow filling in a missing definition after lookup
+		const existing = entries.find(e => 
 			e.word.toLowerCase() === entry.word.toLowerCase() && 
 			e.sentence === entry.sentence
 		);
 		
-		if (exists) {
+		if (existing) {
+			if (!existing.definition && entry.definition) {
+				existing.definition = entry.definition;
+				existing.partOfSpeech = entry.partOfSpeech;
+				existing.phonetic = entry.phonetic;
+				await chrome.storage.local.set({ [STORAGE_KEY]: entries });
+				console.log(`${EXTENSION_ID}: updated definition for existing entry`);
+				return true;
+			}
 			console.log(`${EXTENSION_ID}: entry already exists`);
 			return false;
 		}
