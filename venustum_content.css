@@ -56,6 +56,21 @@
 	margin: 8px 0;
 }
 
+.venustum-lookup-btn {
+	width: 100%;
+	background: #e3f2fd;
+	color: #0d47a1;
+	border: 1px solid #90caf9;
+	padding: 6px 10px;
+	border-radius: 4px;
+	font-size: 13px;
+	cursor: pointer;
+}
+
+.venustum-lookup-btn:hover {
+	background: #bbdefb;
+}
+
 .venustum-popup-meaning {
 	margin: 8px 0;
 }

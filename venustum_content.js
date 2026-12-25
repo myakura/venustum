@@ -5,6 +5,8 @@
  */
 
 const EXTENSION_ID = 'venustum';
+const MAX_LOOKUP_LENGTH = 50;
+const LOOKUP_TERM_PATTERN = /^[A-Za-z]+(?:['’-][A-Za-z]+)*(?:\s+[A-Za-z]+(?:['’-][A-Za-z]+)*){0,2}$/;
 
 const sentenceSegmenter = new Intl.Segmenter('en', { granularity: 'sentence' });
 
@@ -145,14 +147,15 @@ function clearHighlight() {
  * @param {string} sentence
  * @param {DictionaryResponse | null} definition
  * @param {boolean} hasAnchor
+ * @param {'idle' | 'loading' | 'loaded'} [lookupState='idle']
  */
-function showPopup(word, sentence, definition, hasAnchor, isLoading = false) {
+function showPopup(word, sentence, definition, hasAnchor, lookupState = 'idle') {
 	hidePopup();
 	
 	popupElement = document.createElement('div');
 	popupElement.className = `${EXTENSION_ID}-popup${hasAnchor ? '' : '-fallback'}`;
 	popupElement.setAttribute('popover', 'auto');
-	popupElement.innerHTML = createPopupContent(word, sentence, definition, isLoading);
+	popupElement.innerHTML = createPopupContent(word, sentence, definition, lookupState);
 	
 	popupElement.addEventListener('toggle', (event) => {
 		if (event.newState === 'closed') {
@@ -172,16 +175,21 @@ function showPopup(word, sentence, definition, hasAnchor, isLoading = false) {
  * @param {string} word
  * @param {string} sentence
  * @param {DictionaryResponse | null} definition
- * @param {boolean} [isLoading=false]
+ * @param {'idle' | 'loading' | 'loaded'} [lookupState='idle']
  * @returns {string}
  */
-function createPopupContent(word, sentence, definition, isLoading = false) {
+function createPopupContent(word, sentence, definition, lookupState = 'idle') {
 	const escapedWord = escapeHtml(word);
 	const escapedSentence = escapeHtml(sentence);
 	
-	let definitionHtml = isLoading
-		? `<p class="${EXTENSION_ID}-popup-loading">Loading definition...</p>`
-		: `<p class="${EXTENSION_ID}-popup-loading">No definition found.</p>`;
+	let definitionHtml = '';
+	if (lookupState === 'idle') {
+		definitionHtml = `<button class="${EXTENSION_ID}-lookup-btn" type="button">Look up definition</button>`;
+	} else if (lookupState === 'loading') {
+		definitionHtml = `<p class="${EXTENSION_ID}-popup-loading">Loading definition...</p>`;
+	} else {
+		definitionHtml = `<p class="${EXTENSION_ID}-popup-loading">No definition found.</p>`;
+	}
 	
 	if (definition) {
 		definitionHtml = definition.meanings.map(meaning => {
@@ -218,8 +226,8 @@ function createPopupContent(word, sentence, definition, isLoading = false) {
 			${escapedSentence}
 		</div>
 		<div class="${EXTENSION_ID}-popup-actions">
-			<button class="${EXTENSION_ID}-save-btn">Save to vocabulary</button>
-			<button class="${EXTENSION_ID}-close-btn">Close</button>
+			<button class="${EXTENSION_ID}-save-btn" type="button">Save to vocabulary</button>
+			<button class="${EXTENSION_ID}-close-btn" type="button">Close</button>
 		</div>
 	`;
 }
@@ -232,8 +240,23 @@ function createPopupContent(word, sentence, definition, isLoading = false) {
  * @param {DictionaryResponse | null} definition
  */
 function addPopupEventListeners(popup, word, sentence, definition) {
+	const lookupBtn = popup.querySelector(`.${EXTENSION_ID}-lookup-btn`);
 	const saveBtn = popup.querySelector(`.${EXTENSION_ID}-save-btn`);
 	const closeBtn = popup.querySelector(`.${EXTENSION_ID}-close-btn`);
+	
+	if (lookupBtn) {
+		lookupBtn.addEventListener('click', async () => {
+			if (popupElement !== popup || currentWord !== word) return;
+			popup.innerHTML = createPopupContent(word, sentence, null, 'loading');
+			addPopupEventListeners(popup, word, sentence, null);
+			
+			const fetched = await fetchDefinition(word.toLowerCase());
+			if (popupElement === popup && currentWord === word) {
+				popup.innerHTML = createPopupContent(word, sentence, fetched, 'loaded');
+				addPopupEventListeners(popup, word, sentence, fetched);
+			}
+		});
+	}
 	
 	if (saveBtn) {
 		saveBtn.addEventListener('click', () => {
@@ -337,6 +360,19 @@ function escapeHtml(str) {
 }
 
 /**
+ * Validates and normalizes a selected English word or short phrase for lookup.
+ * @param {string} rawText
+ * @returns {string | null}
+ */
+function normalizeLookupTerm(rawText) {
+	if (!rawText || /[\r\n]/.test(rawText)) return null;
+	const normalized = rawText.trim().replace(/\s+/g, ' ');
+	if (!normalized || normalized.length > MAX_LOOKUP_LENGTH) return null;
+	if (!LOOKUP_TERM_PATTERN.test(normalized)) return null;
+	return normalized;
+}
+
+/**
  * Gets the selected text from a selection event.
  * @param {Selection} selection
  * @returns {{text: string, range: Range} | null}
@@ -345,7 +381,7 @@ function getSelectionInfo(selection) {
 	if (!selection || selection.rangeCount === 0) return null;
 	
 	const range = selection.getRangeAt(0);
-	const text = range.toString().trim();
+	const text = normalizeLookupTerm(range.toString());
 	
 	if (!text) return null;
 	
@@ -396,24 +432,18 @@ async function handleSelection() {
 }
 
 /**
- * Shows popup for the given selection info.
+ * Shows popup for the given selection info without sending any external request
+ * until the user explicitly requests a definition lookup.
  * @param {{text: string, range: Range}} info
  */
-async function showSelectionPopup(info) {
+function showSelectionPopup(info) {
 	currentWord = info.text;
 	lastPopupTime = Date.now();
 	const sentence = extractSentence(info.range);
 	
 	const hasAnchor = highlightRange(info.range.cloneRange());
 	
-	showPopup(info.text, sentence, null, hasAnchor, true);
-	
-	const definition = await fetchDefinition(info.text.toLowerCase());
-	
-	if (popupElement && currentWord === info.text) {
-		popupElement.innerHTML = createPopupContent(info.text, sentence, definition, false);
-		addPopupEventListeners(popupElement, info.text, sentence, definition);
-	}
+	showPopup(info.text, sentence, null, hasAnchor, 'idle');
 }
 
 // ============================================================================

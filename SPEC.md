@@ -61,19 +61,21 @@ venustum/
 ### Data Flow
 
 ```
-User selects text
+User selects a short English word/phrase (up to 3 words, 50 characters)
        ↓
 Content script detects selection
        ↓
 Extract sentence containing selection
        ↓
-Highlight sentence in page
+Highlight selection in page and show popup
+       ↓
+User explicitly clicks "Look up definition"
        ↓
 Send word/phrase to background script
        ↓
-Background fetches definition from Dictionary API
+Background validates term and fetches definition from Dictionary API
        ↓
-Display explanation popup
+Display explanation in popup
        ↓
 User saves entry
        ↓
@@ -157,7 +159,7 @@ Store in chrome.storage.local
 1. **Minimal intrusion**: Don't interfere with normal browsing
 2. **Fast response**: Show explanations quickly
 3. **Lightweight**: Keep bundle size small
-4. **Privacy-focused**: All data stored locally
+4. **Privacy-focused**: Saved entries are stored locally in `chrome.storage.local`; external lookups to Free Dictionary API (`api.dictionaryapi.dev`) send only validated short English words/phrases after an explicit user click.
 
 ## Constraints
 

@@ -6,6 +6,8 @@
 
 const EXTENSION_ID = 'venustum';
 const DICTIONARY_API_BASE = 'https://api.dictionaryapi.dev/api/v2/entries/en';
+const MAX_LOOKUP_LENGTH = 50;
+const LOOKUP_TERM_PATTERN = /^[A-Za-z]+(?:['’-][A-Za-z]+)*(?:\s+[A-Za-z]+(?:['’-][A-Za-z]+)*){0,2}$/;
 
 // ============================================================================
 // Types
@@ -61,12 +63,37 @@ const STORAGE_KEY = 'venustum_entries';
 // ============================================================================
 
 /**
+ * Validates and normalizes a lookup term before sending it to the external API.
+ * @param {unknown} rawWord
+ * @returns {string | null}
+ */
+function normalizeLookupTerm(rawWord) {
+	if (typeof rawWord !== 'string' || /[\r\n]/.test(rawWord)) {
+		return null;
+	}
+	const normalized = rawWord.trim().replace(/\s+/g, ' ');
+	if (!normalized || normalized.length > MAX_LOOKUP_LENGTH) {
+		return null;
+	}
+	if (!LOOKUP_TERM_PATTERN.test(normalized)) {
+		return null;
+	}
+	return normalized.toLowerCase();
+}
+
+/**
  * Fetches definition from Dictionary API.
  * @param {string} word
  * @returns {Promise<DictionaryEntry | null>}
  */
 async function fetchDefinitionFromAPI(word) {
-	const url = `${DICTIONARY_API_BASE}/${encodeURIComponent(word)}`;
+	const normalizedWord = normalizeLookupTerm(word);
+	if (!normalizedWord) {
+		console.log(`${EXTENSION_ID}: rejected invalid lookup term`);
+		return null;
+	}
+
+	const url = `${DICTIONARY_API_BASE}/${encodeURIComponent(normalizedWord)}`;
 	
 	try {
 		const response = await fetch(url);
